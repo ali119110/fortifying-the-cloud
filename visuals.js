@@ -281,10 +281,10 @@
     source.forEach((b,j)=>b.addEventListener('click',()=>{state.active=j;sync(true)}));
     if(source.length){const observe=new MutationObserver(()=>sync());source.forEach(b=>observe.observe(b,{attributes:true,attributeFilter:['class','aria-pressed']}))}
     function resize(){
-      const r=scene.getBoundingClientRect();if(r.width<1||r.height<1)return;
-      const dpr=Math.min(window.devicePixelRatio||1,2),scale=Math.min(r.width/W,r.height/H);
-      state.width=r.width;state.height=r.height;state.scale=scale;state.ox=(r.width-W*scale)/2;state.oy=(r.height-H*scale)/2;state.dpr=dpr;
-      canvas.width=Math.round(r.width*dpr);canvas.height=Math.round(r.height*dpr);
+      const width=scene.clientWidth,height=scene.clientHeight;if(width<1||height<1)return;
+      const dpr=Math.min(window.devicePixelRatio||1,2),scale=Math.min(width/W,height/H);
+      state.width=width;state.height=height;state.scale=scale;state.ox=(width-W*scale)/2;state.oy=(height-H*scale)/2;state.dpr=dpr;
+      canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
       state.pins.forEach((b,j)=>{const p=spec.pins[j];b.style.left=(state.ox+W*p[1]*.01*scale)+'px';b.style.top=(state.oy+H*p[2]*.01*scale)+'px'});
       render(state,motion?performance.now()/1000:0);
     }
@@ -292,7 +292,9 @@
     scene.addEventListener('pointermove',e=>{if(!motion)return;let r=scene.getBoundingClientRect();state.pointerX=(e.clientX-r.left)/r.width-.5;state.pointerY=(e.clientY-r.top)/r.height-.5});
     scene.addEventListener('pointerleave',()=>{state.pointerX=0;state.pointerY=0});
     canvas.addEventListener('click',e=>{
-      const r=scene.getBoundingClientRect(),x=(e.clientX-r.left-state.ox)/state.scale,y=(e.clientY-r.top-state.oy)/state.scale;
+      const r=scene.getBoundingClientRect();
+      if(!r.width||!r.height)return;
+      const x=((e.clientX-r.left)*state.width/r.width-state.ox)/state.scale,y=((e.clientY-r.top)*state.height/r.height-state.oy)/state.scale;
       let j=0,best=Infinity;spec.pins.forEach((p,k)=>{let d=(x-W*p[1]/100)**2+(y-H*p[2]/100)**2;if(d<best){best=d;j=k}});
       if(best<140**2)activate(j);
     });
@@ -337,6 +339,36 @@
   coverLayers.forEach(([name],i)=>{const b=el('button','',name);b.type='button';b.addEventListener('click',()=>selectCover(i));coverPins.append(b)});
   coverDetail.setAttribute('aria-live','polite');hero.append(coverDetail,coverPins);selectCover(0);
   hero.querySelector('canvas').addEventListener('click',()=>selectCover((Number(hero.dataset.layer)+1)%3));
+  // Responsive fixed-slide fit: the stage never scrolls. Measure unscaled
+  // dimensions so the fit remains correct after rotation, resize or fullscreen.
+  let fitPending=false;
+  function fitSlides(){
+    fitPending=false;
+    for(const slide of slides){
+      const inner=slide.querySelector('.inner');
+      if(!inner||!slide.clientWidth||!slide.clientHeight)continue;
+      const css=getComputedStyle(slide);
+      const verticalGutter=parseFloat(css.getPropertyValue('--fit-gutter-y'))||8;
+      const availableHeight=Math.max(1,slide.clientHeight-verticalGutter*2);
+      const availableWidth=Math.max(1,slide.clientWidth-12);
+      const naturalHeight=Math.max(inner.offsetHeight,inner.scrollHeight,1);
+      const naturalWidth=Math.max(inner.offsetWidth,inner.scrollWidth,1);
+      const fit=Math.min(1,availableHeight/naturalHeight,availableWidth/naturalWidth);
+      inner.style.setProperty('--slide-fit',String(fit));
+    }
+  }
+  function scheduleFit(){
+    if(fitPending)return;
+    fitPending=true;requestAnimationFrame(fitSlides);
+  }
+  const fitObserver=new ResizeObserver(scheduleFit);
+  fitObserver.observe(document.querySelector('.stage'));
+  slides.forEach(slide=>fitObserver.observe(slide.querySelector('.inner')));
+  window.addEventListener('resize',scheduleFit,{passive:true});
+  document.addEventListener('fullscreenchange',scheduleFit);
+  if(window.visualViewport)window.visualViewport.addEventListener('resize',scheduleFit,{passive:true});
+  if(document.fonts?.ready)document.fonts.ready.then(scheduleFit);
+  scheduleFit();
   let last=0;
   function frame(t){
     if(t-last>33){
