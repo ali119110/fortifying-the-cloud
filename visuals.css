@@ -121,3 +121,17 @@
 }
 @media print{.scene-pin,.scene-interact,.cover-pins{display:none!important}}
 
+/* Fit every slide into the stage without scrollbars. Only the internal slide
+   content is scaled, leaving the fixed navigation and interactive hit targets
+   in their original positions relative to the visual scene. */
+.app{overscroll-behavior:none}
+.stage{overflow:hidden;overscroll-behavior:none}
+.slide{--fit-gutter-x:clamp(22px,4.5vw,72px);--fit-gutter-y:16px;display:block;padding:0!important;overflow:hidden!important;overscroll-behavior:none}
+.slide>.inner{position:absolute;left:50%;top:50%;width:calc(100% - var(--fit-gutter-x) - var(--fit-gutter-x));margin:0;transform:translate(-50%,-50%) scale(var(--slide-fit,1));transform-origin:center center}
+@media(max-width:850px){.slide{--fit-gutter-x:14px;--fit-gutter-y:9px}}
+@media(max-height:560px){.slide{--fit-gutter-y:6px}}
+@media print{
+ .slide{position:relative!important;display:flex!important;overflow:visible!important;padding:40px!important}
+ .slide>.inner{position:static;width:100%;margin:auto;transform:none!important}
+}
+
